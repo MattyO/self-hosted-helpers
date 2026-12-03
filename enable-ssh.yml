@@ -1,0 +1,71 @@
+# Bootstrap SSH on a single host.
+#
+# Runs locally (connection: local), targets localhost, and:
+#   1. Prompts for a new password for the "ansible" user
+#   2. Creates the "ansible" user
+#   3. Adds them to the sudoers file
+#   4. Makes sure SSH is installed, running and enabled for this host
+#   5. Sets the prompted password as the ansible user's password
+#
+# NOTE: This intentionally does NOT configure public-key auth or harden sshd.
+# That is left to the main ansible playbook, which adds the authorized key and
+# disables password access once it is in place.
+#
+# Usage (from the enable-ssh script, or directly):
+#   ansible-playbook -i localhost, -c local enable-ssh.yml --ask-become-pass
+
+- name: Safety check
+  hosts: all
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Refuse to run against anything but a lone local host
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+        fail_msg: >-
+          This bootstrap playbook must be run against a single host
+          (e.g. -i localhost, -c local). Received:
+          {{ ansible_play_hosts_all | join(', ') }}.
+
+- name: Enable SSH and the ansible user
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    ansible_user: ansible
+  vars_prompt:
+    - name: ansible_user_password
+      prompt: "Enter the new SSH password for the ansible user"
+      private: true
+      confirm: true
+  tasks:
+    - name: Ensure SSH server package is present
+      ansible.builtin.package:
+        name: openssh-server
+        state: present
+
+    - name: Enable and start SSH
+      ansible.builtin.service:
+        name: "{{ 'ssh' if ansible_facts['os_family'] == 'Debian' else 'sshd' }}"
+        state: started
+        enabled: true
+
+    - name: Create ansible user (unlocks if it already exists)
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        shell: /bin/bash
+        create_home: true
+        password_lock: false
+        password: "{{ ansible_user_password | password_hash('sha512') }}"
+
+    - name: Passwordless sudo for the ansible user
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/90-{{ ansible_user }}"
+        content: "{{ ansible_user }} ALL=(ALL) NOPASSWD:ALL\n"
+        mode: "0440"
+        validate: "visudo -cf %s"
+
+    - name: Report status
+      ansible.builtin.debug:
+        msg: "SSH enabled and the ansible user password set. Next, run the main playbook to add the SSH key and disable password access."
