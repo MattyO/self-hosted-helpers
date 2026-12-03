@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-BASE_URL="${ENABLE_SSH_BASE_URL:-https://raw.githubusercontent.com/MattyO/self-hosted/main/bootstrap}"
+BASE_URL="${ENABLE_SSH_BASE_URL:-https://raw.githubusercontent.com/MattyO/self-hosted-helpers/main}"
 PLAYBOOK="enable-ssh.yml"
 
 WORK_DIR="$(mktemp -d /tmp/enable-ssh.XXXXXX)"
