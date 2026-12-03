@@ -53,4 +53,4 @@ exec "$WORK_DIR/venv/bin/ansible-playbook" \
     -i localhost, -c local \
     "$WORK_DIR/$PLAYBOOK" \
     "${BECOME_ARGS[@]}" \
-    "$@"
+    "$@" < /dev/tty
